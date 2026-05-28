@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  mta-test:
+    build: ..
+    container_name: openautocatch_test
+    ports:
+      - "2525:25"
+    environment:
+      - OA_STORAGE_DIR=/app/data/mail
+      - OA_MAX_EMAIL_SIZE=104857600
+      - OA_ATTACHMENT_SIZE_LIMIT=10485760
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "postfix status 2>/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  tester:
+    image: instrumentisto/swaks:latest
+    depends_on:
+      mta-test:
+        condition: service_healthy
+    command: >
+      --to test@example.com
+      --from sender@other.com
+      --server mta-test
+      --port 25
+      --body "Integration test email"
+    profiles:
+      - integration

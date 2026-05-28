@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  mta:
+    build: .
+    container_name: openautocatch_mta
+    hostname: mx1.example.com
+    ports:
+      - "25:25"
+    volumes:
+      - maildata:/app/data
+      - ./rspamd:/etc/rspamd/local.d:ro
+    environment:
+      - OA_STORAGE_DIR=/app/data/mail
+      - OA_MAX_EMAIL_SIZE=104857600
+      - OA_ATTACHMENT_SIZE_LIMIT=10485760
+      - OA_HOSTNAME=mx1.example.com
+      # Uncomment for webhook delivery:
+      # - OA_WEBHOOK_URL=http://host.docker.internal:3000/ingest
+      # - OA_WEBHOOK_SECRET=your-webhook-secret
+      # Uncomment for TLS:
+      # - OA_TLS_ENABLED=true
+      # - OA_TLS_CERT_FILE=/etc/ssl/postfix/fullchain.pem
+      # - OA_TLS_KEY_FILE=/etc/ssl/postfix/privkey.pem
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpu_quota: 100000
+
+volumes:
+  maildata:

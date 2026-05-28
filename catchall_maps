@@ -1,0 +1,2 @@
+# This matches any domain and returns the domain name itself
+/^(.*)$/	$1

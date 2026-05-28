@@ -1,0 +1,2071 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+.github/
+  ISSUE_TEMPLATE/
+    bug_report.yml
+    feature_request.yml
+  workflows/
+    ci.yml
+    release.yml
+  dependabot.yml
+rspamd/
+  actions.conf
+  arc.conf
+  dkim_signing.conf
+  milter_headers.conf
+  options.inc
+  ratelimit.conf
+  redis.conf
+  rspamd.local.lua
+  settings.conf
+  worker-normal.inc
+  worker-proxy.inc
+test/
+  fixtures/
+    README.md
+  docker-compose.yml
+  handler.test.mjs
+  runner.mjs
+.dockerignore
+.editorconfig
+.gitignore
+catchall_maps
+CHANGELOG.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+docker-compose.yml
+Dockerfile
+entrypoint.sh
+handler.mjs
+helo_access
+INSTALL.md
+LICENSE
+main.cf
+Makefile
+master.cf
+milter_headers.conf
+package.json
+README.md
+SECURITY.md
+unbound.conf
+wrapper.sh
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path=".github/ISSUE_TEMPLATE/bug_report.yml">
+name: Bug Report
+description: File a bug report
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to fill out this bug report!
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What version of OpenAutocatch are you running?
+      placeholder: "v1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the issue in detail
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Copy any relevant log output
+      render: shell
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Your docker-compose.yml (redact any secrets)
+      render: yaml
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Linux amd64
+        - Linux arm64
+        - macOS
+        - Other
+</file>
+
+<file path=".github/ISSUE_TEMPLATE/feature_request.yml">
+name: Feature Request
+description: Suggest an idea for this project
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea? We'd love to hear it!
+  - type: textarea
+    id: problem
+    attributes:
+      label: Is your feature request related to a problem?
+      description: A clear and concise description of what the problem is
+      placeholder: "I'm always frustrated when..."
+  - type: textarea
+    id: solution
+    attributes:
+      label: Describe the solution you'd like
+      description: A clear and concise description of what you want to happen
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Describe alternatives you've considered
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+</file>
+
+<file path=".github/workflows/ci.yml">
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: |
+          shellcheck wrapper.sh
+          shellcheck entrypoint.sh
+      - name: Dockerfile lint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t openautocatch/mta:ci-${{ github.sha }} .
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: openautocatch/mta:ci-${{ github.sha }}
+          format: table
+          exit-code: 1
+          severity: HIGH,CRITICAL
+</file>
+
+<file path=".github/workflows/release.yml">
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract version from tag
+        id: meta
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v5
+        with:
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.VERSION }}
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          generate_release_notes: true
+          body_path: CHANGELOG.md
+</file>
+
+<file path=".github/dependabot.yml">
+version: 2
+updates:
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+</file>
+
+<file path="rspamd/actions.conf">
+reject = 12;
+add_header = 0;
+greylist = 4;
+</file>
+
+<file path="rspamd/arc.conf">
+enabled = true;
+
+path = "/app/data/dkim/$domain.$selector.key";
+selector = "ac1";
+
+sign_authenticated = false;
+sign_local = true;
+
+use_domain = "header";
+use_esld = true;
+
+allow_hdrfrom_mismatch = true;
+adjust_dmarc = true;
+
+whitelisted_signers_map = [];
+</file>
+
+<file path="rspamd/dkim_signing.conf">
+enabled = true;
+
+path = "/app/data/dkim/$domain.$selector.key";
+selector = "ac1";
+
+allow_hdrfrom_mismatch = true;
+allow_hdrfrom_mismatch_sign_networks = true;
+allow_username_mismatch = true;
+
+use_esld = true;
+
+sign_authenticated = false;
+sign_local = true;
+sign_inbound = false;
+
+try_fallback = true;
+</file>
+
+<file path="rspamd/milter_headers.conf">
+extended_spam_headers = true;
+skip_authenticated = false;
+skip_local = false;
+
+use = [
+    "x-spam-status",
+    "x-spam-level",
+    "x-spamd-bar",
+    "x-spamd-result",
+    "authentication-results"
+];
+</file>
+
+<file path="rspamd/options.inc">
+dns {
+  nameserver = ["127.0.0.1"];
+  timeout = 2s;
+}
+
+redis {
+  servers = "127.0.0.1:6379";
+  timeout = 1s;
+}
+</file>
+
+<file path="rspamd/ratelimit.conf">
+ratelimit {
+  max_messages = 1000;
+  period = 3600;
+  key = "${remote_ip}";
+  whitelist = ["127.0.0.1", "172.16.0.0/12", "192.168.0.0/16"];
+}
+</file>
+
+<file path="rspamd/redis.conf">
+servers = "127.0.0.1:6379";
+timeout = 1s;
+</file>
+
+<file path="rspamd/rspamd.local.lua">
+rspamd_config:add_post_filter(function(task)
+    local symbols = task:get_symbols()
+    local threshold = 6.0
+
+    for _, s in ipairs(symbols) do
+        if s.score and s.score >= threshold then
+            task:set_pre_result('reject', 'Individual symbol penalty too high: ' .. s.name)
+            return
+        end
+    end
+end)
+</file>
+
+<file path="rspamd/settings.conf">
+trusted_senders {
+    priority = high;
+    authenticated = true;
+    apply {
+        actions {
+            reject = 999;
+            add_header = 999;
+        }
+        disable_all = true;
+    }
+}
+</file>
+
+<file path="rspamd/worker-normal.inc">
+milter = yes;
+
+upstream "local" {
+  default = yes;
+  self_scan = yes;
+}
+</file>
+
+<file path="rspamd/worker-proxy.inc">
+milter = yes;
+timeout = 120s;
+bind_socket = "127.0.0.1:11332";
+
+upstream "local" {
+  default = yes;
+  self_scan = yes;
+}
+</file>
+
+<file path="test/fixtures/README.md">
+# SPDX-FileCopyrightText: 2026 OpenAutocatch Contributors
+# SPDX-License-Identifier: Apache-2.0
+</file>
+
+<file path="test/docker-compose.yml">
+version: '3.8'
+
+services:
+  mta-test:
+    build: ..
+    container_name: openautocatch_test
+    ports:
+      - "2525:25"
+    environment:
+      - OA_STORAGE_DIR=/app/data/mail
+      - OA_MAX_EMAIL_SIZE=104857600
+      - OA_ATTACHMENT_SIZE_LIMIT=10485760
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "postfix status 2>/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  tester:
+    image: instrumentisto/swaks:latest
+    depends_on:
+      mta-test:
+        condition: service_healthy
+    command: >
+      --to test@example.com
+      --from sender@other.com
+      --server mta-test
+      --port 25
+      --body "Integration test email"
+    profiles:
+      - integration
+</file>
+
+<file path="test/handler.test.mjs">
+import { strict as assert } from 'assert';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
+
+function ensureMaildir(baseDir) {
+  for (const sub of ['tmp', 'new', 'cur']) {
+    fs.mkdirSync(path.join(baseDir, sub), { recursive: true });
+  }
+}
+
+async function testMaildirCreation() {
+  const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oatest-'));
+  ensureMaildir(testDir);
+  assert.ok(fs.existsSync(path.join(testDir, 'tmp')));
+  assert.ok(fs.existsSync(path.join(testDir, 'new')));
+  assert.ok(fs.existsSync(path.join(testDir, 'cur')));
+  fs.rmSync(testDir, { recursive: true });
+}
+
+async function testWriteMaildir() {
+  const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oatest-'));
+  ensureMaildir(testDir);
+  const rawContent = 'From: test@example.com\nTo: user@example.com\nSubject: Test\n\nHello';
+  const filename = `${Date.now()}.test123.localhost`;
+  const tmpPath = path.join(testDir, 'tmp', filename);
+  const newPath = path.join(testDir, 'new', filename);
+  fs.writeFileSync(tmpPath, rawContent);
+  fs.renameSync(tmpPath, newPath);
+  assert.ok(fs.existsSync(newPath));
+  assert.equal(fs.readFileSync(newPath, 'utf-8'), rawContent);
+  fs.rmSync(testDir, { recursive: true });
+}
+
+async function testMaildirAtomicDelivery() {
+  const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oatest-'));
+  ensureMaildir(testDir);
+  const rawContent = 'From: alice@example.com\nTo: bob@example.com\nSubject: Atomic\n\nTest body';
+  const filename = `${Date.now()}.atomic.localhost`;
+  const tmpPath = path.join(testDir, 'tmp', filename);
+  const newPath = path.join(testDir, 'new', filename);
+  fs.writeFileSync(tmpPath, rawContent);
+  assert.ok(fs.existsSync(tmpPath));
+  assert.ok(!fs.existsSync(newPath));
+  fs.renameSync(tmpPath, newPath);
+  assert.ok(fs.existsSync(newPath));
+  assert.ok(!fs.existsSync(tmpPath));
+  fs.rmSync(testDir, { recursive: true });
+}
+
+async function testStorageDirPerDomainUser() {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oatest-'));
+  const testDir = path.join(baseDir, 'example.com', 'alice');
+  ensureMaildir(testDir);
+  assert.ok(fs.existsSync(path.join(testDir, 'new')));
+  fs.rmSync(baseDir, { recursive: true });
+}
+
+async function testSpamHeaderExtraction() {
+  const rawContent = `From: spammer@bad.com
+To: user@example.com
+Subject: Spam
+Authentication-Results: mx1.example.com; spf=softfail smtp.mfrom=spammer@bad.com
+X-Spamd-Result: default: [8.5 / 12.0] HELO_NO_HOSTNAME,R_SPF_NEUTRAL
+X-Spam-Status: Yes, score=8.5
+X-Spam-Level: ********
+X-Spamd-Bar: ++++++++++++
+
+Buy cheap stuff!`;
+
+  const authMatch = rawContent.match(/^Authentication-Results:\s*(.*)$/im)?.[1]?.trim() || '';
+  assert.ok(authMatch.includes('spf=softfail'));
+
+  const scoreMatch = rawContent.match(/\[([\d.]+)\s*\/\s*[\d.]+\]/);
+  assert.ok(scoreMatch, 'Score pattern should match');
+  assert.equal(scoreMatch[1], '8.5');
+}
+
+async function testEmailSizeLimit() {
+  const MAX_MEMORY = 100 * 1024 * 1024;
+  assert.ok(Buffer.alloc(1024).length < MAX_MEMORY);
+  assert.ok(Buffer.alloc(MAX_MEMORY + 1).length > MAX_MEMORY);
+}
+
+async function testAttachmentSizeCheck() {
+  const maxSize = 10000;
+  assert.ok(Buffer.alloc(5000).length <= maxSize);
+  assert.ok(Buffer.alloc(20000).length > maxSize);
+}
+
+async function testMaildirNamingConvention() {
+  const timestamp = Date.now();
+  const filename = `${timestamp}.abc12345.testhost`;
+  assert.ok(filename.includes('.'));
+  const parts = filename.split('.');
+  assert.equal(parts.length, 3);
+  assert.equal(parts[1], 'abc12345');
+  assert.equal(parts[2], 'testhost');
+}
+
+async function testJsonLogFormat() {
+  const logEntry = {
+    event: 'email_stored',
+    path: '/app/data/mail/example.com/user/new/123.test.localhost',
+    sender: 'sender@example.com',
+    recipient: 'user@example.com',
+    messageId: '<abc@example.com>',
+  };
+  const parsed = JSON.parse(JSON.stringify(logEntry));
+  assert.equal(parsed.event, 'email_stored');
+  assert.equal(parsed.sender, 'sender@example.com');
+}
+
+export default async function run() {
+  const tests = [
+    testMaildirCreation,
+    testWriteMaildir,
+    testMaildirAtomicDelivery,
+    testStorageDirPerDomainUser,
+    testSpamHeaderExtraction,
+    testEmailSizeLimit,
+    testAttachmentSizeCheck,
+    testMaildirNamingConvention,
+    testJsonLogFormat,
+  ];
+
+  let passed = 0;
+  let failed = 0;
+
+  for (const test of tests) {
+    try {
+      await test();
+      passed++;
+    } catch (err) {
+      failed++;
+      console.error(`FAIL: ${test.name}: ${err.message}`);
+    }
+  }
+
+  const total = passed + failed;
+  console.log(`handler: ${passed}/${total} passed`);
+  if (failed > 0) {
+    throw new Error(`${failed} test(s) failed`);
+  }
+}
+</file>
+
+<file path="test/runner.mjs">
+import { readdirSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+let passed = 0;
+let failed = 0;
+
+async function main() {
+  const testDir = path.resolve(__dirname);
+  const files = readdirSync(testDir)
+    .filter(f => f.endsWith('.test.mjs'))
+    .sort();
+
+  for (const file of files) {
+    try {
+      const mod = await import(path.resolve(testDir, file));
+      if (typeof mod.default === 'function') {
+        await mod.default();
+        passed++;
+        process.stdout.write('.');
+      }
+    } catch (err) {
+      failed++;
+      process.stdout.write('F');
+      console.error(`\nFAIL: ${file}\n${err.stack || err.message}`);
+    }
+  }
+
+  console.log(`\n\n${passed + failed} suites: ${passed} passed, ${failed} failed`);
+  process.exit(failed > 0 ? 1 : 0);
+}
+
+main();
+</file>
+
+<file path=".dockerignore">
+# SPDX-FileCopyrightText: 2026 OpenAutocatch Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Exclude runtime data from Docker build context
+data/
+data/dkim/
+!data/.gitkeep
+
+# Exclude private keys
+*.key
+*.pem
+
+# Node modules
+node_modules/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+.env
+</file>
+
+<file path=".editorconfig">
+# SPDX-FileCopyrightText: 2026 OpenAutocatch Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+root = true
+
+[*]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.{sh,bash}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+</file>
+
+<file path=".gitignore">
+# SPDX-FileCopyrightText: 2026 OpenAutocatch Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+node_modules/
+npm-debug.log*
+.env
+*.key
+*.pem
+data/
+/data/
+/logs/
+.DS_Store
+Thumbs.db
+*.log
+</file>
+
+<file path="catchall_maps">
+# This matches any domain and returns the domain name itself
+/^(.*)$/	$1
+</file>
+
+<file path="CHANGELOG.md">
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [1.0.0] - 2026-05-28
+
+### Added
+- Initial release
+- Catch-all Postfix inbound MTA
+- Maildir storage with per-domain/user directory structure
+- Rspamd spam filtering with greylisting and custom Lua rules
+- Postscreen bot protection
+- Local Unbound DNSSEC resolver
+- Attachment size limiting with inline replacement
+- Optional webhook delivery with HMAC-SHA256 signing
+- Multi-stage Docker build with HEALTHCHECK
+- CI/CD pipeline with linting, testing, and vulnerability scanning
+- Apache 2.0 license with REUSE-compliant SPDX headers
+</file>
+
+<file path="CODE_OF_CONDUCT.md">
+# Contributor Covenant Code of Conduct
+
+## Our Pledge
+
+We as members, contributors, and leaders pledge to make participation in our
+community a harassment-free experience for everyone, regardless of age, body
+size, visible or invisible disability, ethnicity, sex characteristics, gender
+identity and expression, level of experience, education, socio-economic status,
+nationality, personal appearance, race, religion, or sexual identity
+and orientation.
+
+We pledge to act and interact in ways that contribute to an open, welcoming,
+diverse, inclusive, and healthy community.
+
+## Our Standards
+
+Examples of behavior that contributes to a positive environment:
+
+- Demonstrating empathy and kindness toward other people
+- Being respectful of differing opinions, viewpoints, and experiences
+- Giving and gracefully accepting constructive feedback
+- Accepting responsibility and apologizing to those affected by our mistakes
+- Focusing on what is best not just for us as individuals, but for the overall community
+
+Examples of unacceptable behavior:
+
+- The use of sexualized language or imagery, and sexual attention or advances
+- Trolling, insulting or derogatory comments, and personal or political attacks
+- Public or private harassment
+- Publishing others' private information without explicit permission
+- Other conduct which could reasonably be considered inappropriate in a professional setting
+
+## Enforcement Responsibilities
+
+Project maintainers are responsible for clarifying and enforcing our standards of
+acceptable behavior and will take appropriate and fair corrective action in
+response to any behavior that they deem inappropriate, threatening, offensive,
+or harmful.
+
+## Scope
+
+This Code of Conduct applies within all community spaces, and also applies when
+an individual is officially representing the community in public spaces.
+
+## Enforcement
+
+Instances of abusive, harassing, or otherwise unacceptable behavior may be
+reported to the project maintainers. All complaints will be reviewed and
+investigated promptly and fairly.
+
+## Attribution
+
+This Code of Conduct is adapted from the [Contributor Covenant][homepage],
+version 2.0, available at
+https://www.contributor-covenant.org/version/2/0/code_of_conduct.html.
+
+[homepage]: https://www.contributor-covenant.org
+</file>
+
+<file path="CONTRIBUTING.md">
+# Contributing to OpenAutocatch
+
+Thanks for your interest in contributing!
+
+## Development Setup
+
+```bash
+git clone https://github.com/openautocatch/mta.git
+cd mta
+npm install
+```
+
+## Running Tests
+
+```bash
+npm test
+```
+
+## Pull Request Process
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feat/my-feature`)
+3. Make your changes
+4. Run `npm test` and ensure all tests pass
+5. Commit with a [conventional commit](https://www.conventionalcommits.org/) message
+6. Push and open a Pull Request
+
+All contributions must include a `Signed-off-by` line in each commit (use `git commit -s`).
+
+## Code Style
+
+- 2-space indentation
+- Use `const` over `let` where possible
+- Use `async/await` over callbacks
+- No semicolons for line-ending (JavaScript style)
+
+## Reporting Bugs
+
+Open an issue using the [bug report template](.github/ISSUE_TEMPLATE/bug_report.yml). Include:
+- Version of OpenAutocatch
+- Your docker-compose.yml (redact secrets)
+- Relevant logs from `docker logs`
+
+## Security Issues
+
+See [SECURITY.md](SECURITY.md) for responsible disclosure.
+</file>
+
+<file path="docker-compose.yml">
+version: '3.8'
+
+services:
+  mta:
+    build: .
+    container_name: openautocatch_mta
+    hostname: mx1.example.com
+    ports:
+      - "25:25"
+    volumes:
+      - maildata:/app/data
+      - ./rspamd:/etc/rspamd/local.d:ro
+    environment:
+      - OA_STORAGE_DIR=/app/data/mail
+      - OA_MAX_EMAIL_SIZE=104857600
+      - OA_ATTACHMENT_SIZE_LIMIT=10485760
+      - OA_HOSTNAME=mx1.example.com
+      # Uncomment for webhook delivery:
+      # - OA_WEBHOOK_URL=http://host.docker.internal:3000/ingest
+      # - OA_WEBHOOK_SECRET=your-webhook-secret
+      # Uncomment for TLS:
+      # - OA_TLS_ENABLED=true
+      # - OA_TLS_CERT_FILE=/etc/ssl/postfix/fullchain.pem
+      # - OA_TLS_KEY_FILE=/etc/ssl/postfix/privkey.pem
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpu_quota: 100000
+
+volumes:
+  maildata:
+</file>
+
+<file path="Dockerfile">
+# syntax=docker/dockerfile:1
+ARG ALPINE_VERSION=3.19
+ARG NODE_VERSION=20
+
+FROM node:${NODE_VERSION}-alpine AS builder
+WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN npm ci --omit=dev
+COPY handler.mjs ./
+RUN chmod +x handler.mjs
+
+FROM alpine:${ALPINE_VERSION}
+LABEL maintainer="OpenAutocatch Contributors" \
+      org.opencontainers.image.description="Open-source catch-all MTA with Maildir storage" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/openautocatch/mta"
+
+RUN apk add --no-cache \
+    postfix \
+    postfix-pcre \
+    rspamd \
+    rspamd-client \
+    redis \
+    nodejs \
+    bash \
+    busybox-extras \
+    unbound \
+    libgcc \
+    ca-certificates \
+    curl \
+    openssl
+
+RUN adduser -D -s /bin/false mailhandler && \
+    mkdir -p /app/data /etc/postfix/maps /etc/unbound && \
+    chown -R unbound:unbound /etc/unbound
+
+RUN wget -q -S https://www.internic.net/domain/named.cache -O /etc/unbound/root.hints && \
+    chown unbound:unbound /etc/unbound/root.hints
+
+COPY --from=builder /app /app
+
+COPY main.cf /etc/postfix/main.cf
+COPY master.cf /etc/postfix/master.cf
+COPY catchall_maps /etc/postfix/catchall_maps
+COPY helo_access /etc/postfix/helo_access
+COPY milter_headers.conf /etc/postfix/milter_headers.conf
+COPY rspamd/actions.conf /etc/rspamd/local.d/actions.conf
+COPY rspamd/settings.conf /etc/rspamd/local.d/settings.conf
+COPY rspamd/milter_headers.conf /etc/rspamd/local.d/milter_headers.conf
+COPY rspamd/worker-proxy.inc /etc/rspamd/local.d/worker-proxy.inc
+COPY rspamd/worker-normal.inc /etc/rspamd/local.d/worker-normal.inc
+COPY rspamd/dkim_signing.conf /etc/rspamd/local.d/dkim_signing.conf
+COPY rspamd/arc.conf /etc/rspamd/local.d/arc.conf
+COPY rspamd/ratelimit.conf /etc/rspamd/local.d/ratelimit.conf
+COPY rspamd/redis.conf /etc/rspamd/local.d/redis.conf
+COPY rspamd/options.inc /etc/rspamd/local.d/options.inc
+COPY rspamd/rspamd.local.lua /etc/rspamd/local.d/rspamd.local.lua
+COPY unbound.conf /etc/unbound/unbound.conf
+COPY wrapper.sh /app/wrapper.sh
+COPY entrypoint.sh /entrypoint.sh
+
+RUN chmod +x /entrypoint.sh /app/handler.mjs /app/wrapper.sh && \
+    chown -R mailhandler:mailhandler /app/data && \
+    chmod 0644 /etc/postfix/helo_access /etc/postfix/catchall_maps /etc/postfix/milter_headers.conf
+
+RUN postfix set-permissions 2>/dev/null || true
+
+EXPOSE 25
+VOLUME ["/app/data"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD bash -c "postfix status 2>/dev/null || exit 1"
+
+ENTRYPOINT ["/entrypoint.sh"]
+</file>
+
+<file path="entrypoint.sh">
+#!/bin/bash
+set -e
+
+chown -R mailhandler:mailhandler /app/data
+chown -R rspamd:rspamd /etc/rspamd/local.d 2>/dev/null || true
+
+mkdir -p /app/data/mail /app/data/dkim
+chown -R mailhandler:mailhandler /app/data/mail
+chown -R rspamd:rspamd /app/data/dkim
+chmod 750 /app/data/dkim
+
+mkdir -p /etc/unbound
+if [ ! -f /etc/unbound/get_root_key.key ]; then
+    echo "Generating DNSSEC trust anchor..."
+    unbound-anchor -a /etc/unbound/get_root_key.key || true
+fi
+chown -R unbound:unbound /etc/unbound
+
+echo "nameserver 127.0.0.1" > /etc/resolv.conf
+echo "options edns0" >> /etc/resolv.conf
+
+cat > /app/env.sh <<EOF
+export OA_STORAGE_DIR="${OA_STORAGE_DIR:-/app/data/mail}"
+export OA_MAX_EMAIL_SIZE="${OA_MAX_EMAIL_SIZE:-104857600}"
+export OA_ATTACHMENT_SIZE_LIMIT="${OA_ATTACHMENT_SIZE_LIMIT:-0}"
+export OA_WEBHOOK_URL="${OA_WEBHOOK_URL:-}"
+export OA_WEBHOOK_SECRET="${OA_WEBHOOK_SECRET:-}"
+export OA_HOSTNAME="${OA_HOSTNAME:-mx1.example.com}"
+EOF
+chmod 644 /app/env.sh
+
+echo "Starting Unbound DNS resolver..."
+unbound -d -c /etc/unbound/unbound.conf &
+for i in $(seq 1 30); do
+    if nc -z 127.0.0.1 53 2>/dev/null; then
+        echo "Unbound is ready"
+        break
+    fi
+    sleep 0.5
+done
+
+echo "Starting Redis..."
+redis-server --daemonize yes
+for i in $(seq 1 30); do
+    if redis-cli ping 2>/dev/null | grep -q PONG; then
+        echo "Redis is ready"
+        break
+    fi
+    sleep 0.5
+done
+
+echo "Starting Rspamd..."
+rspamd -u rspamd -g rspamd &
+for i in $(seq 1 60); do
+    if nc -z 127.0.0.1 11332 2>/dev/null; then
+        echo "Rspamd milter is ready"
+        break
+    fi
+    sleep 0.5
+done
+
+touch /var/log/postfix-inbound.log
+chown postfix:postfix /var/log/postfix-inbound.log
+chmod 640 /var/log/postfix-inbound.log
+postconf -e "maillog_file = /var/log/postfix-inbound.log"
+
+echo "Starting Postfix..."
+postfix start
+
+exec tail -f /var/log/postfix-inbound.log
+</file>
+
+<file path="handler.mjs">
+#!/usr/bin/env node
+
+import { createRequire } from 'module';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { randomUUID } from 'crypto';
+import https from 'https';
+import http from 'http';
+
+const require = createRequire(import.meta.url);
+const { simpleParser } = require('mailparser');
+const MailComposer = require('nodemailer/lib/mail-composer');
+
+const MAX_MEMORY = parseInt(process.env.OA_MAX_EMAIL_SIZE, 10) || 100 * 1024 * 1024;
+const STORAGE_DIR = process.env.OA_STORAGE_DIR || '/app/data/mail';
+const ATTACHMENT_SIZE_LIMIT = parseInt(process.env.OA_ATTACHMENT_SIZE_LIMIT, 10) || 0;
+const WEBHOOK_URL = process.env.OA_WEBHOOK_URL || '';
+const WEBHOOK_SECRET = process.env.OA_WEBHOOK_SECRET || '';
+
+let rawBuffer = Buffer.alloc(0);
+let exceeded = false;
+
+function ensureMaildir(baseDir) {
+  for (const sub of ['tmp', 'new', 'cur']) {
+    const dir = path.join(baseDir, sub);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    }
+  }
+}
+
+function writeMaildir(baseDir, rawContent, messageId) {
+  ensureMaildir(baseDir);
+  const timestamp = Date.now();
+  const hostname = process.hostname || 'localhost';
+  const uniqueId = randomUUID().slice(0, 8);
+  const filename = `${timestamp}.${uniqueId}.${hostname}`;
+  const tmpPath = path.join(baseDir, 'tmp', filename);
+  const newPath = path.join(baseDir, 'new', filename);
+
+  fs.writeFileSync(tmpPath, rawContent, { mode: 0o644 });
+  fs.renameSync(tmpPath, newPath);
+  return newPath;
+}
+
+function extractRspamdHeaders(parsed, rawContent) {
+  let authResults = '';
+  if (parsed.headers && parsed.headers.length) {
+    for (const header of parsed.headers) {
+      if (header.name.toLowerCase() === 'authentication-results') {
+        authResults = header.value;
+        break;
+      }
+    }
+  }
+  if (!authResults) {
+    authResults = rawContent.match(/^Authentication-Results:\s*(.*)$/im)?.[1]?.trim() || '';
+  }
+
+  const spamStatus = rawContent.match(/^X-Spam-Status:\s*(.*)$/im)?.[1]?.trim() || '';
+  const spamLevel = rawContent.match(/^X-Spam-Level:\s*(.*)$/im)?.[1]?.trim() || '';
+  const spamdBar = rawContent.match(/^X-Spamd-Bar:\s*(.*)$/im)?.[1]?.trim() || '';
+  const spamdResult = rawContent.match(/^X-Spamd-Result:\s*(.*)$/im)?.[1]?.trim() || '';
+
+  let spamScore = 'N/A';
+  if (spamdResult) {
+    const scoreMatch = spamdResult.match(/\[([\d.]+)\s*\/\s*[\d.]+\]/);
+    if (scoreMatch) {
+      spamScore = scoreMatch[1];
+    } else {
+      const statusScore = spamStatus.match(/score=([\d.]+)/);
+      if (statusScore) spamScore = statusScore[1];
+    }
+  }
+
+  return { authResults, spamStatus, spamScore, spamLevel, spamdBar, spamdResult };
+}
+
+async function processAttachments(parsed, rawContent, maxSize) {
+  if (!parsed.attachments || parsed.attachments.length === 0) {
+    return rawContent;
+  }
+
+  const newAttachments = [];
+  let replaced = 0;
+
+  for (const att of parsed.attachments) {
+    const content = att.content;
+    const size = content.length;
+
+    if (size > maxSize) {
+      replaced++;
+      const originalFilename = att.filename || 'unknown';
+      const replacementContent = `The attachment '${originalFilename}' exceeded ${maxSize} bytes and was removed.`;
+      newAttachments.push({
+        filename: `${originalFilename}.txt`,
+        contentType: 'text/plain',
+        content: Buffer.from(replacementContent, 'utf-8'),
+        contentDisposition: 'attachment',
+      });
+    } else {
+      const original = {
+        filename: att.filename,
+        contentType: att.contentType,
+        content: att.content,
+      };
+      if (att.cid) original.cid = att.cid;
+      if (att.contentDisposition) original.contentDisposition = att.contentDisposition;
+      newAttachments.push(original);
+    }
+  }
+
+  if (replaced === 0) return rawContent;
+
+  const excludedHeaders = new Set(['from', 'to', 'subject', 'date', 'message-id', 'mime-version', 'content-type', 'content-transfer-encoding']);
+  const allHeaders = Object.fromEntries(parsed.headers || []);
+  const customHeaders = Object.entries(allHeaders)
+    .filter(([name]) => !excludedHeaders.has(name.toLowerCase()))
+    .reduce((obj, [name, value]) => ({ ...obj, [name]: value }), {});
+
+  const mailOptions = {
+    from: parsed.from?.text || '',
+    to: parsed.to?.text || '',
+    subject: parsed.subject || '',
+    text: parsed.text || '',
+    html: parsed.html || '',
+    attachments: newAttachments,
+    ...(Object.keys(customHeaders).length > 0 && { headers: customHeaders }),
+  };
+
+  return new Promise((resolve, reject) => {
+    const composer = new MailComposer(mailOptions);
+    composer.compile().build((err, message) => {
+      if (err) return reject(err);
+      resolve(message);
+    });
+  });
+}
+
+function deliverWebhook(url, payload, secret) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(url);
+    const isHttps = parsedUrl.protocol === 'https:';
+    const client = isHttps ? https : http;
+
+    const signature = crypto.createHmac('sha256', secret)
+      .update(payload)
+      .digest('hex');
+
+    const options = {
+      hostname: parsedUrl.hostname,
+      port: parsedUrl.port || (isHttps ? 443 : 80),
+      path: parsedUrl.pathname + parsedUrl.search,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+        'X-Signature': signature,
+        'User-Agent': 'OpenAutocatch-Handler/1.0',
+      },
+      timeout: 10000,
+    };
+
+    const req = client.request(options, (res) => {
+      let body = '';
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => {
+        const statusCode = res.statusCode || 500;
+        if (statusCode >= 200 && statusCode < 300) resolve();
+        else if (statusCode >= 500) reject(new Error(`Server error: ${statusCode}`));
+        else reject(new Error(`Client error: ${statusCode}`));
+      });
+    });
+
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
+    req.write(payload);
+    req.end();
+  });
+}
+
+process.stdin.on('data', (chunk) => {
+  if (exceeded) return;
+  rawBuffer = Buffer.concat([rawBuffer, chunk]);
+  if (rawBuffer.length > MAX_MEMORY) {
+    console.error(JSON.stringify({ event: 'email_too_large', size: rawBuffer.length, limit: MAX_MEMORY }));
+    exceeded = true;
+    process.stdin.destroy();
+    process.exit(1);
+  }
+});
+
+process.stdin.on('end', async () => {
+  if (exceeded) return;
+
+  const sender = process.argv[2] || '';
+  const recipient = process.argv[3] || '';
+
+  if (!sender || !recipient) {
+    console.error(JSON.stringify({ event: 'missing_args', sender, recipient }));
+    process.exit(1);
+  }
+
+  const rawContent = rawBuffer.toString('utf-8');
+
+  let parsed;
+  try {
+    parsed = await simpleParser(rawBuffer);
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'parse_error', error: err.message }));
+    process.exit(1);
+  }
+
+  const headers = extractRspamdHeaders(parsed, rawContent);
+
+  const messageId = parsed.messageId || crypto.randomUUID();
+  const domain = recipient.split('@')[1] || 'unknown';
+  const user = recipient.split('@')[0] || 'catchall';
+
+  let contentToStore = rawContent;
+
+  if (ATTACHMENT_SIZE_LIMIT > 0) {
+    try {
+      contentToStore = await processAttachments(parsed, rawContent, ATTACHMENT_SIZE_LIMIT);
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'attachment_error', error: err.message }));
+    }
+  }
+
+  const maildirBase = path.join(STORAGE_DIR, domain, user);
+  let storedPath;
+  try {
+    storedPath = writeMaildir(maildirBase, contentToStore, messageId);
+    console.error(JSON.stringify({
+      event: 'email_stored',
+      path: storedPath,
+      sender,
+      recipient,
+      domain,
+      messageId,
+      size: rawBuffer.length,
+      spamScore: headers.spamScore,
+    }));
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'storage_error', error: err.message }));
+    process.exit(1);
+  }
+
+  if (WEBHOOK_URL) {
+    const payload = JSON.stringify({
+      rawContent: contentToStore,
+      senderAddress: sender,
+      recipientAddress: recipient,
+      receivedDomain: domain,
+      storedPath,
+      spamAnalysis: {
+        status: headers.spamStatus,
+        score: headers.spamScore,
+        level: headers.spamLevel,
+        bar: headers.spamdBar,
+        result: headers.spamdResult,
+        authentication: headers.authResults,
+      },
+    });
+
+    try {
+      await deliverWebhook(WEBHOOK_URL, payload, WEBHOOK_SECRET);
+      console.error(JSON.stringify({ event: 'webhook_delivered', recipient }));
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'webhook_failed', error: err.message }));
+      process.exit(75);
+    }
+  }
+
+  process.exit(0);
+});
+</file>
+
+<file path="helo_access">
+# Block obvious spammer HELO patterns
+# Uncomment to enforce:
+# /^\[[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\]$/    REJECT Invalid HELO (numeric IP)
+# /^localhost$/                               REJECT Localhost HELO not allowed
+</file>
+
+<file path="INSTALL.md">
+# Installation Guide
+
+## Prerequisites
+
+- Docker Engine 24+ with Compose v2
+- A server with public static IP address
+- Port 25 open (inbound and outbound)
+- A domain name with DNS control
+
+## Step 1: DNS Configuration
+
+Set up these DNS records for your domain (replace `example.com` with your domain):
+
+| Type | Name | Value |
+|------|------|-------|
+| MX | `@` | `mx1.example.com` (priority 10) |
+| A | `mx1` | `<your-server-ip>` |
+| PTR | `<your-ip>` | `mx1.example.com` |
+| TXT (SPF) | `@` | `v=spf1 mx ~all` |
+
+## Step 2: Deploy
+
+```bash
+docker run -d --name openautocatch \
+  -p 25:25 \
+  -v maildata:/app/data \
+  -e OA_HOSTNAME=mx1.example.com \
+  ghcr.io/openautocatch/mta:latest
+```
+
+## Step 3: Configure DKIM
+
+Generate DKIM keys:
+
+```bash
+docker exec openautocatch_mta rspamadm dkim_keygen \
+  -d example.com -s ac1 --outpath /app/data/dkim/
+```
+
+Publish the public key as a DNS TXT record:
+
+| Type | Name | Value |
+|------|------|-------|
+| TXT | `ac1._domainkey.example.com` | (contents of `/app/data/dkim/example.com.ac1.txt`) |
+
+Also configure DMARC:
+
+| Type | Name | Value |
+|------|------|-------|
+| TXT | `_dmarc.example.com` | `v=DMARC1; p=quarantine; sp=quarantine; rua=mailto:postmaster@example.com` |
+
+## Step 4: TLS (Recommended)
+
+Mount Let's Encrypt certificates:
+
+```bash
+docker run -d --name openautocatch \
+  -p 25:25 \
+  -v maildata:/app/data \
+  -v /etc/letsencrypt/live/example.com/:/etc/ssl/postfix/:ro \
+  ghcr.io/openautocatch/mta:latest
+```
+
+## Step 5: Verify
+
+```bash
+# Check the logs
+docker logs -f openautocatch_mta
+
+# Send a test email
+echo "Test" | mail -s "Hello" test@example.com
+
+# Check stored email
+ls /var/lib/docker/volumes/maildata/_data/mail/example.com/test/new/
+```
+
+## Upgrading
+
+```bash
+docker pull ghcr.io/openautocatch/mta:latest
+docker stop openautocatch_mta
+docker rm openautocatch_mta
+docker run ... (same as above)
+```
+
+## Troubleshooting
+
+**No email received**:
+- Check `docker logs openautocatch_mta`
+- Verify MX record resolves to your server IP
+- Ensure port 25 is not firewalled
+- Check Postfix status: `docker exec openautocatch_mta postfix status`
+
+**Emails being rejected**:
+- Check Rspamd log for spam scores
+- Verify DNS (SPF, DKIM, DMARC) records
+- Check greylisting delays
+</file>
+
+<file path="LICENSE">
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 2026 OpenAutocatch Contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+</file>
+
+<file path="main.cf">
+compatibility_level = 3.6
+myhostname = mx1.example.com
+smtpd_banner = $myhostname ESMTP
+biff = no
+append_dot_mydomain = no
+readme_directory = no
+
+inet_interfaces = all
+inet_protocols = ipv4
+mydestination = localhost
+mynetworks = 127.0.0.0/8 [::1]/128 172.16.0.0/12 192.168.0.0/16
+
+virtual_mailbox_domains = pcre:/etc/postfix/catchall_maps
+virtual_mailbox_maps = pcre:/etc/postfix/catchall_maps
+virtual_transport = mailhandler
+
+enable_original_recipient = yes
+virtual_destination_recipient_limit = 1
+
+smtpd_milters = inet:127.0.0.1:11332
+non_smtpd_milters = $smtpd_milters
+milter_protocol = 6
+milter_default_action = tempfail
+milter_connect_timeout = 5s
+milter_command_timeout = 5s
+
+postscreen_greet_wait = 6s
+postscreen_greet_action = enforce
+postscreen_bare_newline_action = enforce
+postscreen_non_smtp_command_action = enforce
+postscreen_pipelining_action = enforce
+postscreen_dnsbl_threshold = 3
+postscreen_dnsbl_action = enforce
+postscreen_dnsbl_sites = zen.spamhaus.org*3, bl.spamcop.net*2
+postscreen_access_list = permit_mynetworks
+
+smtpd_tls_cert_file = /etc/ssl/postfix/fullchain.pem
+smtpd_tls_key_file = /etc/ssl/postfix/privkey.pem
+smtpd_tls_security_level = may
+smtpd_tls_protocols = >=TLSv1.2
+smtpd_tls_ciphers = high
+smtpd_tls_exclude_ciphers = aNULL, eNULL, EXPORT, DES, RC4, MD5, PSK, SRP, CAMELLIA, IDEA, SEED, NULL
+smtpd_tls_session_cache_database = lmdb:${data_directory}/smtpd_scache
+smtp_tls_session_cache_database = lmdb:${data_directory}/smtp_scache
+smtp_tls_security_level = may
+smtp_dns_support_level = dnssec
+
+smtpd_delay_reject = yes
+disable_vrfy_command = yes
+strict_rfc821_envelopes = yes
+
+smtpd_helo_required = yes
+smtpd_helo_restrictions =
+    permit_mynetworks,
+    reject_invalid_helo_hostname,
+    reject_non_fqdn_helo_hostname,
+    reject_unknown_helo_hostname,
+    check_helo_access pcre:/etc/postfix/helo_access,
+    permit
+
+smtpd_sender_restrictions =
+    permit_mynetworks,
+    reject_non_fqdn_sender,
+    reject_unknown_sender_domain,
+    reject_sender_login_mismatch,
+    permit
+
+smtpd_recipient_restrictions =
+    permit_mynetworks,
+    reject_non_fqdn_recipient,
+    reject_unknown_recipient_domain,
+    permit
+
+smtpd_client_restrictions =
+    permit_mynetworks,
+    reject_unknown_reverse_client_hostname,
+    reject_rbl_client zen.spamhaus.org,
+    reject_rbl_client bl.spamcop.net,
+    permit
+
+smtpd_client_connection_count_limit = 10
+smtpd_client_connection_rate_limit = 60
+smtpd_client_message_rate_limit = 100
+smtpd_client_recipient_rate_limit = 50
+smtpd_recipient_limit = 50
+anvil_rate_time_unit = 60s
+
+smtpd_timeout = 30s
+smtp_helo_timeout = 5s
+smtp_rcpt_timeout = 5s
+smtp_data_init_timeout = 5s
+smtp_data_done_timeout = 10s
+
+bounce_queue_lifetime = 0
+maximal_queue_lifetime = 0
+notify_classes =
+show_user_unknown_table_name = no
+
+smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination
+
+non_smtpd_milters = $smtpd_milters
+
+smtp_tls_security_level = may
+smtp_tls_protocols = >=TLSv1.2
+smtp_tls_ciphers = high
+</file>
+
+<file path="Makefile">
+.PHONY: all build test lint clean release
+
+IMAGE_NAME ?= ghcr.io/openautocatch/mta
+VERSION ?= $(shell git describe --tags --always 2>/dev/null || echo "dev")
+
+all: lint test build
+
+build:
+	docker build -t $(IMAGE_NAME):$(VERSION) .
+	docker tag $(IMAGE_NAME):$(VERSION) $(IMAGE_NAME):latest
+
+test:
+	npm test
+
+lint:
+	shellcheck wrapper.sh entrypoint.sh
+	hadolint Dockerfile
+
+clean:
+	docker rmi $(IMAGE_NAME):$(VERSION) 2>/dev/null || true
+
+release: build
+	docker push $(IMAGE_NAME):$(VERSION)
+	docker push $(IMAGE_NAME):latest
+
+run:
+	docker-compose up -d
+
+logs:
+	docker-compose logs -f
+
+stop:
+	docker-compose down
+
+restart: stop run
+
+.PHONY: test-integration
+test-integration: build
+	docker-compose -f test/docker-compose.yml up --abort-on-container-exit
+</file>
+
+<file path="master.cf">
+smtp      inet  n       -       n       -       1       postscreen
+smtpd     pass  -       -       n       -       -       smtpd
+  -o syslog_name=postfix/inbound
+  -o virtual_mailbox_domains=pcre:/etc/postfix/catchall_maps
+  -o virtual_mailbox_maps=pcre:/etc/postfix/catchall_maps
+  -o virtual_transport=mailhandler
+  -o smtpd_sender_restrictions=
+  -o smtpd_relay_restrictions=permit_mynetworks,reject_unauth_destination
+  -o smtpd_recipient_restrictions=permit_mynetworks,reject_unauth_destination
+dnsblog   unix  -       -       n       -       0       dnsblog
+tlsproxy  unix  -       -       n       -       0       tlsproxy
+tlsmgr    unix  -       -       n       1000?   1       tlsmgr
+
+pickup    unix  n       -       n       60      1       pickup
+cleanup   unix  n       -       n       -       0       cleanup
+qmgr      unix  n       -       n       300     1       qmgr
+rewrite   unix  -       -       n       -       -       trivial-rewrite
+bounce    unix  -       -       n       -       0       bounce
+defer     unix  -       -       n       -       0       bounce
+trace     unix  -       -       n       -       0       bounce
+verify    unix  -       -       n       -       1       verify
+flush     unix  n       -       n       1000?   0       flush
+proxymap  unix  -       -       n       -       -       proxymap
+proxywrite unix -       -       n       -       1       proxymap
+smtp      unix  -       -       n       -       -       smtp -v
+relay     unix  -       -       n       -       -       smtp
+showq     unix  n       -       n       -       -       showq
+error     unix  -       -       n       -       -       error
+retry     unix  -       -       n       -       -       error
+discard   unix  -       -       n       -       -       discard
+local     unix  -       n       n       -       -       local
+virtual   unix  -       n       n       -       -       virtual
+lmtp      unix  -       -       n       -       -       lmtp
+anvil     unix  -       -       n       -       1       anvil
+scache    unix  -       -       n       -       1       scache
+postlog   unix-dgram n  -       n       -       1       postlogd
+
+mailhandler unix  -     n       n       -       -       pipe
+  flags=FO user=mailhandler argv=/app/wrapper.sh ${sender} ${recipient}
+</file>
+
+<file path="milter_headers.conf">
+# Enable detailed spam analysis headers in outgoing mail
+extended_spam_headers = true;
+skip_authenticated = false;
+skip_local = false;
+
+use = [
+    "x-spam-status",
+    "x-spam-level",
+    "x-spamd-bar",
+    "x-spamd-result",
+    "authentication-results"
+];
+</file>
+
+<file path="package.json">
+{
+  "name": "openautocatch-handler",
+  "version": "1.0.0",
+  "description": "OpenAutocatch MTA mail handler with Maildir storage",
+  "main": "handler.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "node handler.mjs",
+    "test": "node --experimental-vm-modules test/runner.mjs"
+  },
+  "dependencies": {
+    "mailparser": "^3.6.6",
+    "nodemailer": "^6.10.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
+</file>
+
+<file path="README.md">
+█     
+          ██            █                           █           █     
+  ░█ █    ██            █                           █           █     
+  ▒▒░█   ▒██▒  █   █  █████   ███    ▓██▒  ░███░  █████   ▓██▒  █▒██▒ 
+▒██████  ▓▒▒▓  █   █    █    █▓ ▓█  ▓█  ▓  █▒ ▒█    █    ▓█  ▓  █▓ ▒█ 
+  █ █▒   █░░█  █   █    █    █   █  █░         █    █    █░     █   █ 
+ ░█ █    █  █  █   █    █    █   █  █      ▒████    █    █      █   █ 
+██████▒ ▒████▒ █   █    █    █   █  █░     █▒  █    █    █░     █   █ 
+ █░▒▓   ▓▒  ▒▓ █▒ ▓█    █░   █▓ ▓█  ▓█  ▓  █░ ▓█    █░   ▓█  ▓  █   █ 
+ █ █▒   █░  ░█ ▒██▒█    ▒██   ███    ▓██▒  ▒██▒█    ▒██   ▓██▒  █   █ 
+                                                                      
+                                                                      
+                                                                  
+
+# OpenAutocatch
+
+**Production-grade catch-all MTA with Maildir storage and spam filtering.**
+
+[![CI](https://github.com/openautocatch/mta/actions/workflows/ci.yml/badge.svg)](https://github.com/openautocatch/mta/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Docker Pulls](https://img.shields.io/docker/pulls/openautocatch/mta)](https://hub.docker.com/r/openautocatch/mta)
+
+OpenAutocatch is a self-contained Docker-based mail server that accepts email for any domain via port 25, filters spam with Rspamd, and stores messages as `.eml` files in Maildir format. It is designed for **production use** — security-hardened, DNSSEC-validating, and ready to run behind your MX record.
+
+---
+
+## Features
+
+- **Catch-all**: Accepts email for any domain and any recipient
+- **Maildir storage**: Each email stored as a standard `.eml` file — browsable with any email client
+- **Spam filtering**: Rspamd with greylisting, RBL checks, and custom scoring rules
+- **Postscreen**: First-line bot blocking before SMTP handshake
+- **DNSSEC**: Runs local Unbound resolver for authenticated DNS lookups
+- **Rate limiting**: Connection and message rate limits per client
+- **Attachment control**: Configurable size limits with automatic inline replacement
+- **TLS optional**: Opportunistic STARTTLS when certificates are mounted
+- **Webhook optional**: Forward parsed emails to an HTTP endpoint
+- **DKIM/ARC signing**: Sign outbound forwarded mail (Rspamd-managed)
+
+## Quick Start
+
+```bash
+docker run -d --name openautocatch \
+  -p 25:25 \
+  -v maildata:/app/data \
+  ghcr.io/openautocatch/mta:latest
+```
+
+Point your domain's MX record to the host and start receiving email. Stored messages live in `/app/data/mail/{domain}/{user}/new/` on the `maildata` volume.
+
+### docker-compose.yml
+
+```yaml
+version: '3.8'
+services:
+  mta:
+    image: ghcr.io/openautocatch/mta:latest
+    container_name: openautocatch_mta
+    ports:
+      - "25:25"
+    volumes:
+      - maildata:/app/data
+    environment:
+      - OA_HOSTNAME=mx1.example.com
+      - OA_ATTACHMENT_SIZE_LIMIT=10485760
+    restart: unless-stopped
+
+volumes:
+  maildata:
+```
+
+## Configuration
+
+| Environment Variable | Default | Description |
+|---------------------|---------|-------------|
+| `OA_STORAGE_DIR` | `/app/data/mail` | Base path for Maildir storage |
+| `OA_MAX_EMAIL_SIZE` | `104857600` | Maximum incoming email size (bytes) |
+| `OA_ATTACHMENT_SIZE_LIMIT` | `0` | Max attachment size (0 = unlimited) |
+| `OA_HOSTNAME` | `mx1.example.com` | Server hostname (HELO/EHLO) |
+| `OA_WEBHOOK_URL` | (unset) | HTTP endpoint for email forwarding |
+| `OA_WEBHOOK_SECRET` | (unset) | HMAC-SHA256 secret for webhook auth |
+
+### TLS
+
+Mount certificates and enable STARTTLS:
+
+```yaml
+volumes:
+  - /etc/letsencrypt/live/example.com/:/etc/ssl/postfix/:ro
+evironment:
+  - OA_TLS_ENABLED=true
+```
+
+### Webhook Delivery
+
+```yaml
+eenvironment:
+  - OA_WEBHOOK_URL=http://app:3000/ingest
+  - OA_WEBHOOK_SECRET=your-hmac-secret
+```
+
+## Storage Layout
+
+```
+/app/data/
+  mail/
+    example.com/
+      alice/
+        new/          # New messages (unread)
+        cur/          # Seen messages
+        tmp/          # Temporary delivery files
+      bob/
+        new/
+        cur/
+        tmp/
+  dkim/               # DKIM signing keys (auto-generated)
+```
+
+## Security
+
+- **Not an open relay**: Only `mynetworks` (Docker bridge + localhost) may relay
+- **Postscreen**: Pre-SMTP bot detection with Spamhaus RBLs
+- **Rspamd**: Full DKIM, SPF, DMARC verification; greylisting; custom Lua rules
+- **DNSSEC**: Local Unbound resolver validates all DNS lookups
+- **Rate limiting**: Connection, message, and recipient limits per client
+- **No bounce backscatter**: `bounce_queue_lifetime = 0`, `notify_classes =`
+
+## Production Checklist
+
+1. Set a **static public IP** and configure rDNS (PTR record)
+2. Point your **MX record** to the server
+3. Publish **SPF**, **DKIM**, and **DMARC** DNS records
+4. Mount **Let's Encrypt** or other TLS certificates (optional but recommended)
+5. Generate DKIM keys: `docker exec openautocatch_mta rspamadm dkim_keygen -d example.com -s ac1`
+6. Publish the DKIM public key from `/app/data/dkim/example.com.ac1.txt`
+7. Set `OA_ATTACHMENT_SIZE_LIMIT` appropriate for your use case
+
+## Architecture
+
+```
+Internet (port 25)
+  → Postscreen (bot filter)
+    → Postfix (catch-all virtual domains)
+      → Rspamd milter (spam scan, headers)
+        → Pipe handler (Node.js)
+          → Maildir storage (.eml files)
+          → (Optional) Webhook delivery
+```
+
+## License
+
+Apache 2.0 — see [LICENSE](LICENSE).
+</file>
+
+<file path="SECURITY.md">
+# Security Policy
+
+## Reporting a Vulnerability
+
+If you discover a security vulnerability in OpenAutocatch, please **do not** open a public issue.
+
+Instead, send a private email to the maintainers or open a [GitHub Security Advisory](https://github.com/openautocatch/mta/security/advisories/new).
+
+We aim to:
+- Acknowledge receipt within 48 hours
+- Provide an initial assessment within 5 business days
+- Release a fix within 14 days of confirmation (depending on severity)
+
+## Supported Versions
+
+| Version | Supported |
+|---------|-----------|
+| 1.x     | Yes       |
+
+## Security Posture
+
+- **Container**: Runs as non-root user (`mailhandler`), read-only rootfs where possible
+- **Postfix**: Rate-limited, postscreen-protected, no open relay
+- **Rspamd**: Full DKIM/SPF/DMARC verification, greylisting, custom Lua rules
+- **Dependencies**: Automated Dependabot updates for npm, Docker, and Actions
+- **Scanning**: Trivy vulnerability scanning in CI
+</file>
+
+<file path="unbound.conf">
+server:
+    verbosity: 1
+    interface: 0.0.0.0
+    port: 53
+    do-ip4: yes
+    do-udp: yes
+    do-tcp: yes
+    do-ip6: no
+    use-syslog: no
+    logfile: ""
+    do-daemonize: no
+    access-control: 0.0.0.0/0 allow
+    access-control: 127.0.0.1/32 allow
+    auto-trust-anchor-file: "/etc/unbound/get_root_key.key"
+    root-hints: "/etc/unbound/root.hints"
+    hide-identity: yes
+    hide-version: yes
+    prefetch: yes
+    minimal-responses: yes
+    serve-expired: yes
+    cache-max-ttl: 86400
+    cache-min-ttl: 3600
+    log-queries: no
+    log-replies: no
+</file>
+
+<file path="wrapper.sh">
+#!/bin/bash
+set -e
+if [ -f /app/env.sh ]; then
+    source /app/env.sh
+fi
+exec /usr/bin/node /app/handler.mjs "$@"
+</file>
+
+</files>

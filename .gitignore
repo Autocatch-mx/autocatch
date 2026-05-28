@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 OpenAutocatch Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+node_modules/
+npm-debug.log*
+.env
+*.key
+*.pem
+data/
+/data/
+/logs/
+.DS_Store
+Thumbs.db
+*.log

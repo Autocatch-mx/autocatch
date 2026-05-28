@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 OpenAutocatch Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Exclude runtime data from Docker build context
+data/
+data/dkim/
+!data/.gitkeep
+
+# Exclude private keys
+*.key
+*.pem
+
+# Node modules
+node_modules/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+.env

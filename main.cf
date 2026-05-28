@@ -1,0 +1,102 @@
+compatibility_level = 3.6
+myhostname = mx1.example.com
+smtpd_banner = $myhostname ESMTP
+biff = no
+append_dot_mydomain = no
+readme_directory = no
+
+inet_interfaces = all
+inet_protocols = ipv4
+mydestination = localhost
+mynetworks = 127.0.0.0/8 [::1]/128 172.16.0.0/12 192.168.0.0/16
+
+virtual_mailbox_domains = pcre:/etc/postfix/catchall_maps
+virtual_mailbox_maps = pcre:/etc/postfix/catchall_maps
+virtual_transport = mailhandler
+
+enable_original_recipient = yes
+virtual_destination_recipient_limit = 1
+
+smtpd_milters = inet:127.0.0.1:11332
+non_smtpd_milters = $smtpd_milters
+milter_protocol = 6
+milter_default_action = tempfail
+milter_connect_timeout = 5s
+milter_command_timeout = 5s
+
+postscreen_greet_wait = 6s
+postscreen_greet_action = enforce
+postscreen_bare_newline_action = enforce
+postscreen_non_smtp_command_action = enforce
+postscreen_pipelining_action = enforce
+postscreen_dnsbl_threshold = 3
+postscreen_dnsbl_action = enforce
+postscreen_dnsbl_sites = zen.spamhaus.org*3, bl.spamcop.net*2
+postscreen_access_list = permit_mynetworks
+
+smtpd_tls_cert_file = /etc/ssl/postfix/fullchain.pem
+smtpd_tls_key_file = /etc/ssl/postfix/privkey.pem
+smtpd_tls_security_level = may
+smtpd_tls_protocols = >=TLSv1.2
+smtpd_tls_ciphers = high
+smtpd_tls_exclude_ciphers = aNULL, eNULL, EXPORT, DES, RC4, MD5, PSK, SRP, CAMELLIA, IDEA, SEED, NULL
+smtpd_tls_session_cache_database = lmdb:${data_directory}/smtpd_scache
+
+smtp_tls_security_level = may
+smtp_tls_protocols = >=TLSv1.2
+smtp_tls_ciphers = high
+smtp_tls_session_cache_database = lmdb:${data_directory}/smtp_scache
+smtp_dns_support_level = dnssec
+
+smtpd_delay_reject = yes
+disable_vrfy_command = yes
+strict_rfc821_envelopes = yes
+
+smtpd_helo_required = yes
+smtpd_helo_restrictions =
+    permit_mynetworks,
+    reject_invalid_helo_hostname,
+    reject_non_fqdn_helo_hostname,
+    reject_unknown_helo_hostname,
+    check_helo_access pcre:/etc/postfix/helo_access,
+    permit
+
+smtpd_sender_restrictions =
+    permit_mynetworks,
+    reject_non_fqdn_sender,
+    reject_unknown_sender_domain,
+    reject_sender_login_mismatch,
+    permit
+
+smtpd_recipient_restrictions =
+    permit_mynetworks,
+    reject_non_fqdn_recipient,
+    reject_unknown_recipient_domain,
+    permit
+
+smtpd_client_restrictions =
+    permit_mynetworks,
+    reject_unknown_reverse_client_hostname,
+    reject_rbl_client zen.spamhaus.org,
+    reject_rbl_client bl.spamcop.net,
+    permit
+
+smtpd_client_connection_count_limit = 10
+smtpd_client_connection_rate_limit = 60
+smtpd_client_message_rate_limit = 100
+smtpd_client_recipient_rate_limit = 50
+smtpd_recipient_limit = 50
+anvil_rate_time_unit = 60s
+
+smtpd_timeout = 30s
+smtp_helo_timeout = 5s
+smtp_rcpt_timeout = 5s
+smtp_data_init_timeout = 5s
+smtp_data_done_timeout = 10s
+
+bounce_queue_lifetime = 0
+maximal_queue_lifetime = 0
+notify_classes =
+show_user_unknown_table_name = no
+
+smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination
