@@ -12,7 +12,7 @@
     "bullmq": "^5.77.6",
     "ioredis": "^5.11.0",
     "mailparser": "^3.6.6",
-    "nodemailer": "^6.10.0"
+    "nodemailer": "^8.0.9"
   },
   "engines": {
     "node": ">=18.0.0"
