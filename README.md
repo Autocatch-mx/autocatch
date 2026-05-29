@@ -3,7 +3,7 @@
 
 **Production-grade catch-all MTA with Maildir storage and spam filtering.**
 
-[![CI](https://github.com/openautocatch/mta/actions/workflows/ci.yml/badge.svg)](https://github.com/openautocatch/mta/actions/workflows/ci.yml)
+[![CI](https://github.com/autocatch-mx/autocatch/.github/workflows/ci.yml/badge.svg)](https://github.com/autocatch-mx/autocatch/.github/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Docker Pulls](https://img.shields.io/docker/pulls/openautocatch/mta)](https://hub.docker.com/r/openautocatch/mta)
 
