@@ -1,20 +1,5 @@
-                                                                      
-                                                                      
-                                                                █     
-          ██            █                           █           █     
-  ░█ █    ██            █                           █           █     
-  ▒▒░█   ▒██▒  █   █  █████   ███    ▓██▒  ░███░  █████   ▓██▒  █▒██▒ 
-▒██████  ▓▒▒▓  █   █    █    █▓ ▓█  ▓█  ▓  █▒ ▒█    █    ▓█  ▓  █▓ ▒█ 
-  █ █▒   █░░█  █   █    █    █   █  █░         █    █    █░     █   █ 
- ░█ █    █  █  █   █    █    █   █  █      ▒████    █    █      █   █ 
-██████▒ ▒████▒ █   █    █    █   █  █░     █▒  █    █    █░     █   █ 
- █░▒▓   ▓▒  ▒▓ █▒ ▓█    █░   █▓ ▓█  ▓█  ▓  █░ ▓█    █░   ▓█  ▓  █   █ 
- █ █▒   █░  ░█ ▒██▒█    ▒██   ███    ▓██▒  ▒██▒█    ▒██   ▓██▒  █   █ 
-                                                                      
-                                                                      
-                                                                  
-
-# OpenAutocatch
+                                                                
+# Open [Autocatch](https://autocatch.mx)
 
 **Production-grade catch-all MTA with Maildir storage and spam filtering.**
 
@@ -23,6 +8,8 @@
 [![Docker Pulls](https://img.shields.io/docker/pulls/openautocatch/mta)](https://hub.docker.com/r/openautocatch/mta)
 
 OpenAutocatch is a self-contained Docker-based mail server that accepts email for any domain via port 25, filters spam with Rspamd, and stores messages as `.eml` files in Maildir format. It is designed for **production use** — security-hardened, DNSSEC-validating, and ready to run behind your MX record.
+
+A free and fully hosted version is available at [https://autocatch.mx](Autocatch.mx).
 
 ---
 
