@@ -16,7 +16,7 @@ jobs:
           shellcheck wrapper.sh
           shellcheck entrypoint.sh
       - name: Dockerfile lint
-        uses: hadolint/hadolint-action@v3.1.0
+        uses: hadolint/hadolint-action@v3.3.0
         with:
           dockerfile: Dockerfile
   test:
