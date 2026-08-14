@@ -9,7 +9,7 @@
     "test": "node --experimental-vm-modules test/runner.mjs"
   },
   "dependencies": {
-    "bullmq": "^5.77.6",
+    "bullmq": "^6.0.11",
     "ioredis": "^5.11.0",
     "mailparser": "^3.6.6",
     "nodemailer": "^6.10.0"
